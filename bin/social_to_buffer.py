@@ -10,7 +10,7 @@ Env:
   BUFFER_CHANNEL_LINKEDIN     Buffer channel id per network (repo variables)
   BUFFER_CHANNEL_X
   BUFFER_CHANNEL_INSTAGRAM
-  BUFFER_MODE                 draft (default) | queue
+  BUFFER_MODE                 queue (default) | draft
   SITE_URL                    e.g. https://qwert9317.github.io
   DRY_RUN                     "1" prints what would be sent
 """
@@ -102,7 +102,7 @@ def send(api_key, data):
 
 def main():
     dry = os.environ.get("DRY_RUN") == "1"
-    mode = os.environ.get("BUFFER_MODE", "draft").strip() or "draft"
+    mode = os.environ.get("BUFFER_MODE", "queue").strip() or "queue"
     site_url = os.environ.get("SITE_URL", "https://qwert9317.github.io").rstrip("/")
     api_key = os.environ.get("BUFFER_API_KEY", "")
     if not api_key and not dry:

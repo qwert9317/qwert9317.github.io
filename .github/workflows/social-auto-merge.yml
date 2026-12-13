@@ -1,0 +1,76 @@
+name: Social auto-publish
+
+# Hourly: merge open social-post PRs labeled `sns:auto` once they have waited
+# SNS_DELAY_HOURS (default 9) since they were opened, unless labeled `hold`,
+# closed, or flagged by bin/social_guard.py. PRs that need 민준's approval
+# (label `sns:review`) are never merged here.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: social-auto-merge
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      DELAY_HOURS: ${{ vars.SNS_DELAY_HOURS || '9' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml
+      # Run the guard from main, never from the PR, so a PR cannot loosen it.
+      - run: cp bin/social_guard.py "$RUNNER_TEMP/social_guard.py"
+      - name: Merge PRs whose wait is over
+        id: merge
+        env:
+          SNS_REVIEW_KEYWORDS: ${{ secrets.SNS_REVIEW_KEYWORDS }}
+        run: |
+          merged=0
+          now=$(date -u +%s)
+          for n in $(gh api "repos/$REPO/issues?state=open&labels=sns:auto&per_page=100" --jq '.[] | select(.pull_request) | .number'); do
+            pr=$(gh api "repos/$REPO/pulls/$n")
+            labels=$(echo "$pr" | jq -r '[.labels[].name] | join(",")')
+            if echo ",$labels," | grep -qE ',(hold|sns:review),'; then echo "#$n held ($labels)"; continue; fi
+            if [ "$(echo "$pr" | jq -r .draft)" = "true" ]; then echo "#$n is a draft PR"; continue; fi
+            opened=$(date -u -d "$(echo "$pr" | jq -r .created_at)" +%s)
+            wait_left=$(( opened + DELAY_HOURS * 3600 - now ))
+            if [ "$wait_left" -gt 0 ]; then echo "#$n waits $(( wait_left / 60 )) more minutes"; continue; fi
+            sha=$(echo "$pr" | jq -r .head.sha)
+            git fetch -q origin "pull/$n/head"
+            git checkout -q --detach "$sha"
+            files=$(gh api "repos/$REPO/pulls/$n/files?per_page=100" --jq '.[] | select(.status != "removed") | .filename')
+            if ! python "$RUNNER_TEMP/social_guard.py" $files; then
+              gh api -X POST "repos/$REPO/issues/$n/labels" -f 'labels[]=sns:review' >/dev/null
+              gh api -X POST "repos/$REPO/issues/$n/comments" -f body="자동 게시 보류: 확인이 필요한 내용이 있어 민준 승인 대기로 바꿨습니다. 직접 머지하면 게시됩니다." >/dev/null
+              git checkout -q -
+              continue
+            fi
+            git checkout -q -
+            gh api -X PUT "repos/$REPO/pulls/$n/merge" -f merge_method=squash -f sha="$sha" >/dev/null && merged=1 && echo "#$n merged"
+          done
+          echo "merged=$merged" >> "$GITHUB_OUTPUT"
+      # A merge made with GITHUB_TOKEN does not start push workflows, so start
+      # the deploy and then the Buffer send explicitly.
+      - name: Deploy site, then send to Buffer
+        if: steps.merge.outputs.merged == '1'
+        run: |
+          gh workflow run deploy.yml --ref main
+          sleep 20
+          run_id=$(gh run list --workflow deploy.yml --branch main --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId')
+          gh run watch "$run_id" --exit-status
+          gh workflow run social-to-buffer.yml --ref main -f dry_run=false

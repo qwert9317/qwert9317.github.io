@@ -39,7 +39,7 @@ jobs:
           BUFFER_CHANNEL_LINKEDIN: ${{ vars.BUFFER_CHANNEL_LINKEDIN }}
           BUFFER_CHANNEL_X: ${{ vars.BUFFER_CHANNEL_X }}
           BUFFER_CHANNEL_INSTAGRAM: ${{ vars.BUFFER_CHANNEL_INSTAGRAM }}
-          BUFFER_MODE: ${{ vars.BUFFER_MODE || 'draft' }}
+          BUFFER_MODE: ${{ vars.BUFFER_MODE || 'queue' }}
           SITE_URL: https://qwert9317.github.io
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
         run: python bin/social_to_buffer.py

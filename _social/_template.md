@@ -1,6 +1,8 @@
 ---
 # 파일 이름: YYYY-MM-DD-짧은-영문-슬러그.md (이 템플릿 파일은 전송되지 않음)
-status: draft # draft → 민준이 검토 후 approved 로 바꾸고 main에 머지하면 Buffer로 감
+status: approved # approved = 머지되면 게시. hold = 머지돼도 보내지 않음
+risk: auto # auto = 사전 보고 후 대기 시간이 지나면 자동 게시. review = 민준이 직접 머지해야 게시
+risk_reasons: [] # review 인 이유 (예: 팀원 실명, 스누라이프 내부 정보)
 thesis: "" # 주장 한 문장. 민준이 직접 쓴다. 비어 있으면 에이전트는 초안을 만들지 않는다
 source: "" # Notion Worklog 페이지 링크 또는 second-brain 노트 경로
 blog_url: "" # 예: /blog/2026/slug/ . 본문에 {blog_url} 이라고 쓰면 전체 주소로 바뀜
