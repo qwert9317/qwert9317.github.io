@@ -1,0 +1,55 @@
+name: Social posts to Buffer
+
+# Runs after the site deploys, so blog links and images in assets/ are live
+# before Buffer fetches them. Only `status: approved` files in _social/ are sent.
+on:
+  workflow_run:
+    workflows: ["Deploy site"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print what would be sent without calling Buffer"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: social-to-buffer
+  cancel-in-progress: false
+
+jobs:
+  send:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml
+      - name: Send approved posts
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          BUFFER_CHANNEL_LINKEDIN: ${{ vars.BUFFER_CHANNEL_LINKEDIN }}
+          BUFFER_CHANNEL_X: ${{ vars.BUFFER_CHANNEL_X }}
+          BUFFER_CHANNEL_INSTAGRAM: ${{ vars.BUFFER_CHANNEL_INSTAGRAM }}
+          BUFFER_MODE: ${{ vars.BUFFER_MODE || 'queue' }}
+          SITE_URL: https://qwert9317.github.io
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
+        run: python bin/social_to_buffer.py
+      - name: Record what was sent
+        if: always()
+        run: |
+          if [ -n "$(git status --porcelain _social/.sent.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add _social/.sent.json
+            git commit -m "social: record Buffer posts [skip ci]"
+            git push
+          fi
